@@ -140,12 +140,12 @@ def run_oneshot(
 
     Returns the exit code.  Caller should sys.exit() with the return.
     """
-    # Silence every stdlib logger for the duration.  AIAgent, tools, and
-    # provider adapters all log to stderr through the root logger; file
-    # handlers added by setup_logging() keep working (they're attached to
-    # the root logger's handler list, not affected by level), but no
-    # bytes reach the terminal.
-    logging.disable(logging.CRITICAL)
+    # Console silence comes from the redirect_stdout/redirect_stderr context
+    # below, which covers prints, rich output, and any StreamHandler that
+    # resolves sys.stderr dynamically (see hermes_logging._safe_stderr).
+    # Do NOT call logging.disable() here: it's a global kill switch checked
+    # in Logger.isEnabledFor() before any handler runs, so it would silence
+    # the agent.log/errors.log file handlers too, not just the terminal.
 
     # --provider without --model is ambiguous: carrying the user's configured
     # model across to a different provider is usually wrong (that provider may
