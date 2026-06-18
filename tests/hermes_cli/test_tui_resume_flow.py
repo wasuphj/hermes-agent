@@ -1,4 +1,5 @@
 from argparse import Namespace
+import logging
 import os
 from pathlib import Path
 import sys
@@ -690,6 +691,31 @@ def test_oneshot_reraises_keyboard_interrupt(monkeypatch):
 
     with _pytest.raises(KeyboardInterrupt):
         oneshot_mod.run_oneshot("hello")
+
+
+def test_oneshot_does_not_globally_disable_logging(monkeypatch, caplog):
+    """-z must not silence agent.log via logging.disable().
+
+    logging.disable() is a process-wide kill switch checked in
+    Logger.isEnabledFor() before any handler runs, so it would swallow
+    every file-handler record too, not just console output. Simulate a
+    tool call logging from inside the run and confirm it actually reaches
+    a handler instead of getting dropped at the source.
+    """
+    _stub_plugin_discovery(monkeypatch)
+    import hermes_cli.oneshot as oneshot_mod
+
+    def _stub_run_agent(*_args, **_kwargs):
+        logging.getLogger("agent.tool_executor").info("stub tool call landed")
+        return "done"
+
+    monkeypatch.setattr(oneshot_mod, "_run_agent", _stub_run_agent)
+
+    with caplog.at_level(logging.INFO, logger="agent.tool_executor"):
+        assert oneshot_mod.run_oneshot("hello") == 0
+
+    assert "stub tool call landed" in caplog.text
+    assert logging.getLogger().manager.disable < logging.CRITICAL
 
 
 def test_oneshot_filters_invalid_toolsets_before_redirect(monkeypatch, capsys):
